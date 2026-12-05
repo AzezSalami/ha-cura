@@ -1,3 +1,6 @@
+## 5.14.0.168 (2026-12-05)
+- Update to linuxserver/docker-cura `5.14.0-ls168` (changelog: https://github.com/linuxserver/docker-cura/releases/tag/5.14.0-ls168)
+
 ## 5.14.0.167 (2026-11-30)
 - Update to linuxserver/docker-cura `5.14.0-ls167` (changelog: https://github.com/linuxserver/docker-cura/releases/tag/5.14.0-ls167)
 
