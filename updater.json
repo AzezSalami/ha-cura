@@ -1,8 +1,8 @@
 {
-  "last_update": "2026-12-05",
+  "last_update": "2026-12-09",
   "repository": "AzezSalami/ha-cura",
   "slug": "cura",
   "source": "github",
   "upstream_repo": "linuxserver/docker-cura",
-  "upstream_version": "5.14.0-ls168"
+  "upstream_version": "5.14.1-ls168"
 }
