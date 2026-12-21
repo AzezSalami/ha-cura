@@ -37,7 +37,11 @@ env:
   # Folder holding the add-on (config.yaml). "." = repository root.
   ADDON: "."
   UPSTREAM_REPO: linuxserver/docker-cura
-  UPSTREAM_IMAGE: lscr.io/linuxserver/cura
+  # ghcr.io directly rather than lscr.io, which only redirects there: the build is logged in to
+  # ghcr.io, so its pulls do not share the anonymous rate limit.
+  UPSTREAM_IMAGE: ghcr.io/linuxserver/cura
+  # Same images (same digests) on Docker Hub, used when ghcr.io fails.
+  UPSTREAM_IMAGE_FALLBACK: docker.io/linuxserver/cura
 
 jobs:
   update:
@@ -93,12 +97,23 @@ jobs:
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # Also builds when the current version has no image yet, i.e. an earlier run committed the
+      # version bump but its build failed. Without this, that version would never be published.
       - name: Decide whether to build
         id: decide
         run: |
+          image="$(sed -n -E 's/^image: (.*)$/\1/p' "$ADDON/config.yaml" | sed 's/{arch}/amd64/')"
+          version="$(sed -n -E 's/^version: "?([^"]*)"?$/\1/p' "$ADDON/config.yaml")"
           if [ "${{ github.event_name }}" = "push" ] \
              || [ "${{ steps.commit.outputs.changed }}" = "true" ] \
-             || { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_build }}" = "true" ]; }; then
+             || { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_build }}" = "true" ]; } \
+             || ! docker buildx imagetools inspect "${image}:${version}" > /dev/null; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
@@ -135,6 +150,28 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      # Registries sometimes answer 429 (too many requests). Pull the base image into the builder's
+      # cache first, with retries, so that does not fail the build. The RUN forces a full pull.
+      - name: Pull base image
+        id: base
+        env:
+          FROM: ${{ steps.meta.outputs.from }}
+        run: |
+          fallback="${UPSTREAM_IMAGE_FALLBACK}:${FROM##*:}"
+          for delay in 0 30 60 120; do
+            sleep "$delay"
+            for image in "$FROM" "$fallback"; do
+              if printf 'FROM %s\nRUN true\n' "$image" \
+                | docker buildx build --platform linux/amd64 --output type=cacheonly -; then
+                echo "from=$image" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              echo "::warning::Could not pull $image"
+            done
+          done
+          echo "::error::Could not pull the base image from any registry"
+          exit 1
+
       - uses: docker/build-push-action@v6
         with:
           context: ${{ env.ADDON }}
@@ -144,7 +181,7 @@ jobs:
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
             ${{ steps.meta.outputs.image }}:latest
           build-args: |
-            BUILD_FROM=${{ steps.meta.outputs.from }}
+            BUILD_FROM=${{ steps.base.outputs.from }}
             BUILD_ARCH=amd64
             BUILD_VERSION=${{ steps.meta.outputs.version }}
             BUILD_DATE=${{ steps.meta.outputs.date }}
