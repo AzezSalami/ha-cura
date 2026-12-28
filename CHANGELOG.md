@@ -1,3 +1,6 @@
+## 5.14.1.171 (2026-12-28)
+- Update to linuxserver/docker-cura `5.14.1-ls171` (changelog: https://github.com/linuxserver/docker-cura/releases/tag/5.14.1-ls171)
+
 ## 5.14.1.170 (2026-12-21)
 - Update to linuxserver/docker-cura `5.14.1-ls170` (changelog: https://github.com/linuxserver/docker-cura/releases/tag/5.14.1-ls170)
 
