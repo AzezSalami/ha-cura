@@ -37,9 +37,17 @@ RUN \
 # builds outside the alexbelgium repository (your own fork, or a local /addons build).
 ARG TEMPLATE_BASE_URL="https://raw.githubusercontent.com/alexbelgium/hassio-addons/master/.templates"
 
+# GitHub sometimes answers those downloads with 503 or 429. This curl config makes every curl
+# during the build retry with growing waits (1s, 2s, 4s, ...), including the ones inside the
+# downloaded helper scripts, which mostly do not retry themselves. An ARG, not an ENV, so it does
+# not apply when the add-on runs; the file is removed after the last download.
+ARG CURL_HOME="/tmp/build-curl"
+RUN mkdir -p "$CURL_HOME" && \
+    printf 'retry = 7\nretry-all-errors\nconnect-timeout = 20\n' > "$CURL_HOME/.curlrc"
+
 # Global LSIO modifications
 ARG CONFIGLOCATION="/config"
-RUN curl -fsSL --retry 3 --retry-delay 2 \
+RUN curl -fsSL \
         -o /ha_lsio.sh "${TEMPLATE_BASE_URL}/ha_lsio.sh" && \
     chmod 744 /ha_lsio.sh && \
     if grep -qr "lsio" /etc; then /ha_lsio.sh "$CONFIGLOCATION"; fi && \
@@ -93,7 +101,7 @@ ARG BUILD_DATE=unknown
 
 # Automatic modules download
 RUN echo "Build date marker: ${BUILD_DATE}" && \
-    curl -fsSL --retry 3 --retry-delay 2 \
+    curl -fsSL \
         -o /ha_automodules.sh "${TEMPLATE_BASE_URL}/ha_automodules.sh" && \
     chmod 744 /ha_automodules.sh && \
     /ha_automodules.sh "$MODULES" && \
@@ -103,7 +111,7 @@ RUN echo "Build date marker: ${BUILD_DATE}" && \
 ENV PACKAGES="nginx"
 
 # Automatic apps & bashio
-RUN curl -fsSL --retry 3 --retry-delay 2 \
+RUN curl -fsSL \
         -o /ha_autoapps.sh "${TEMPLATE_BASE_URL}/ha_autoapps.sh" && \
     chmod 744 /ha_autoapps.sh && \
     /ha_autoapps.sh "$PACKAGES" && \
@@ -114,12 +122,13 @@ RUN curl -fsSL --retry 3 --retry-delay 2 \
 ################
 
 # Add entrypoint and standalone bashio compatibility
-RUN curl -fsSL --retry 3 --retry-delay 2 \
+RUN curl -fsSL \
         -o /ha_entrypoint.sh "${TEMPLATE_BASE_URL}/ha_entrypoint.sh" && \
-    curl -fsSL --retry 3 --retry-delay 2 \
+    curl -fsSL \
         -o /usr/local/lib/bashio-standalone.sh "${TEMPLATE_BASE_URL}/bashio-standalone.sh" && \
     chmod 0777 /ha_entrypoint.sh && \
-    chmod 0755 /usr/local/lib/bashio-standalone.sh
+    chmod 0755 /usr/local/lib/bashio-standalone.sh && \
+    rm -rf "$CURL_HOME"
 
 ENTRYPOINT [ "/usr/bin/env" ]
 CMD [ "/ha_entrypoint.sh" ]
